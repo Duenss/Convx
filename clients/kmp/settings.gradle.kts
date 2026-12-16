@@ -28,6 +28,11 @@ pluginManagement {
     }
 }
 
+plugins {
+    // Convx Desktop: descarga sola el JDK 21 que pide jvmToolchain(21) si la PC no lo tiene.
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
@@ -73,3 +78,6 @@ project(":design-system").projectDir = file("../../core/design-system")
 project(":hig").projectDir = file("../../core/hig")
 include(":listen-together-core")
 project(":listen-together-core").projectDir = file("../../feature/listen-together/domain")
+
+// Convx Desktop (fork Duenss): host de Windows en Compose Desktop.
+include(":desktopHost")
