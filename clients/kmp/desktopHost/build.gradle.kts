@@ -66,7 +66,7 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.convx.music.client.desktop.MainKt"
-        jvmArgs += listOf("-Xmx768m", "-Dfile.encoding=UTF-8")
+        jvmArgs += listOf("-Xmx768m", "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8")
         // Spike 02 (vidrio): gradlew.bat -p clients/kmp :desktopHost:run -Pfps  → Skiko imprime FPS cada 2 s.
         if (project.hasProperty("fps")) {
             jvmArgs += listOf(
@@ -98,10 +98,16 @@ compose.desktop {
     }
 }
 
-// Correr la app real con datos aislados de prueba: -PappdataPrueba (usa build/appdata-captura).
+// gradle run: log a la consola (la app empaquetada escribe en %APPDATA%\Convx\convx.log).
+// Con -PappdataPrueba usa datos aislados de prueba (build/appdata-captura).
 tasks.matching { it.name == "run" }.configureEach {
-    if (project.hasProperty("appdataPrueba") && this is JavaExec) {
-        environment("APPDATA", layout.buildDirectory.dir("appdata-captura").get().asFile.absolutePath)
+    if (this is JavaExec) {
+        systemProperty("convx.consola", "true")
+        (project.findProperty("autoplay") as String?)?.let { systemProperty("convx.autoplay", it) }
+        if (project.hasProperty("silencio")) systemProperty("convx.silencio", "true")
+        if (project.hasProperty("appdataPrueba")) {
+            environment("APPDATA", layout.buildDirectory.dir("appdata-captura").get().asFile.absolutePath)
+        }
     }
 }
 
@@ -134,6 +140,7 @@ tasks.register<JavaExec>("capturaUi") {
     systemProperty("stdout.encoding", "UTF-8")
     systemProperty("convx.capturas", layout.buildDirectory.dir("capturas").get().asFile.absolutePath)
     systemProperty("convx.silencio", "true")
+    systemProperty("convx.consola", "true")
     // Datos aislados: el capturador nunca toca %APPDATA%\Convx real. -PdatosLimpios borra los de pruebas antes.
     val appData = layout.buildDirectory.dir("appdata-captura").get().asFile
     environment("APPDATA", appData.absolutePath)

@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.room.Room
@@ -62,6 +64,16 @@ import java.io.File
 import kotlin.system.exitProcess
 
 fun main() {
+    Arranque.redirigirLog()
+    if (!Arranque.tomarInstanciaUnica()) {
+        javax.swing.JOptionPane.showMessageDialog(
+            null,
+            "Convx ya está abierto. Búscalo en la barra de tareas o junto al reloj.",
+            "Convx",
+            javax.swing.JOptionPane.INFORMATION_MESSAGE,
+        )
+        exitProcess(0)
+    }
     val vlcFactory = createVlcFactory()
     val servicios = ServiciosEscritorio.crear()
     val controlador = mutableStateOf<DesktopPlaybackController?>(null)
@@ -78,7 +90,8 @@ fun main() {
 
     application(exitProcessOnExit = false) {
         var visible by remember { mutableStateOf(true) }
-        val windowState = rememberWindowState(size = DpSize(1280.dp, 820.dp))
+        // En una laptop de 1366×768 una ventana de 820 de alto se sale de la pantalla: se ajusta al área útil.
+        val windowState = rememberWindowState(size = tamanoInicial(), position = WindowPosition(Alignment.Center))
         val icono = painterResource("convx-icono.png")
         Tray(
             icon = icono,
@@ -107,6 +120,13 @@ fun main() {
     servicios.close()
     vlcFactory.release()
     exitProcess(0)
+}
+
+private fun tamanoInicial(): DpSize {
+    val area = runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }.getOrNull()
+    val ancho = area?.width?.let { minOf(1280, (it * 0.92).toInt()) } ?: 1280
+    val alto = area?.height?.let { minOf(820, (it * 0.92).toInt()) } ?: 820
+    return DpSize(ancho.dp, alto.dp)
 }
 
 /** Equivalente de escritorio de `MainActivity` (androidHost): mismas bases, mismos módulos Koin y misma UI compartida. */
@@ -166,6 +186,21 @@ internal fun ConvxDesktopApp(
 
         LaunchedEffect(account.account) {
             if (account.account !is MusicAccountState.SignedOut) signInNotice = null
+        }
+
+        // Solo para pruebas (gradle run -Pautoplay=ID): reproduce un video al arrancar, sin clics.
+        LaunchedEffect(playbackController) {
+            val id = System.getProperty("convx.autoplay")?.takeIf(String::isNotBlank) ?: return@LaunchedEffect
+            kotlinx.coroutines.delay(6_000)
+            playbackController.playTrack(
+                com.convx.music.playback.PlaybackRequestTrack(
+                    providerId = "youtube_music",
+                    id = id,
+                    title = "Prueba ($id)",
+                    artists = listOf("Convx Desktop"),
+                    artworkUrl = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+                ),
+            )
         }
 
         DisposableEffect(playbackController, accountHolder) {
