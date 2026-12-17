@@ -127,17 +127,22 @@ fun PlaybackSleepTimerSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CupertinoText("Pause after", color = CupertinoTheme.colorScheme.secondaryLabel)
                     CupertinoText("${selectedMinutes.toInt()} minutes", fontSize = 30.sp)
+                    // Convx Desktop: el fondo que captura el vidrio del slider va como hermano, no como
+                    // ancestro. Si el slider queda dentro de su propia capa, Skia recursa sin fin (en
+                    // Windows: desbordamiento de pila). Se ve igual que antes.
                     Box(
                         modifier = Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(CupertinoTheme.colorScheme.tertiarySystemGroupedBackground)
-                            .layerBackdrop(sliderBackdrop)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .clip(RoundedCornerShape(18.dp)),
                     ) {
+                        Box(
+                            Modifier.matchParentSize()
+                                .background(CupertinoTheme.colorScheme.tertiarySystemGroupedBackground)
+                                .layerBackdrop(sliderBackdrop),
+                        )
                         CupertinoSlider(
                             value = selectedMinutes,
                             onValueChange = { selectedMinutes = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                             valueRange = MIN_TIMER_MINUTES..MAX_TIMER_MINUTES,
                             steps = TIMER_STEP_COUNT,
                             backdrop = sliderBackdrop,

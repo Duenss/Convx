@@ -50,6 +50,7 @@ import com.convx.music.playback.PlaybackTrackAnalysisRepository
 import com.convx.music.playback.data.PlaybackSettingsDatabase
 import com.convx.music.playback.data.buildPlaybackSettingsDatabase
 import com.convx.music.playback.data.playbackDataModule
+import com.convx.music.playback.presentation.PlaybackSleepTimerSheet
 import com.convx.music.playback.presentation.playbackPresentationModule
 import com.music.innertube.innertubeDataModule
 import kotlinx.coroutines.launch
@@ -179,6 +180,9 @@ internal fun ConvxDesktopApp(
         }
         val accountHolder: MusicAccountStateHolder = koinInject()
         val account by accountHolder.state.collectAsState()
+        val playback by playbackController.playbackSnapshot.collectAsState()
+        val sleepTimerState by playbackController.sleepTimer.state.collectAsState()
+        var showSleepTimer by remember { mutableStateOf(false) }
         var showModules by remember { mutableStateOf(false) }
         var signInNotice by remember { mutableStateOf<String?>(null) }
         var signingIn by remember { mutableStateOf(false) }
@@ -280,9 +284,21 @@ internal fun ConvxDesktopApp(
                     equalizerAvailable = true,
                     modifier = contentModifier,
                     isSignedIn = account.account is MusicAccountState.SignedIn,
+                    isSleepTimerActive = sleepTimerState.isActive,
+                    onSleepTimerRequested = { showSleepTimer = true },
                     onSignInRequested = iniciarSesion,
                 )
             }
+        }
+
+        // Igual que el host de iOS: el temporizador vive en el controlador; aquí solo se muestra la hoja.
+        if (showSleepTimer) {
+            PlaybackSleepTimerSheet(
+                timer = playbackController.sleepTimer,
+                playback = playback,
+                darkTheme = true,
+                onDismissRequest = { showSleepTimer = false },
+            )
         }
 
         val channels = (account.account as? MusicAccountState.ChoosingChannel)?.channels.orEmpty()

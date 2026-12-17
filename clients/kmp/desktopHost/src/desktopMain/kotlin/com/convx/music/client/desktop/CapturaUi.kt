@@ -24,6 +24,7 @@ import kotlin.system.exitProcess
  *   foto NOMBRE        → guarda build/capturas/NOMBRE.png
  *   clic X Y           → clic izquierdo en (X, Y) de una ventana de 1280×820
  *   rueda X Y DY       → scroll en (X, Y)
+ *   arrastrar X1 Y1 X2 Y2 [FOTO] → arrastra (y fotografía antes de soltar si se da FOTO)
  *   escribir TEXTO     → escribe texto (teclas como eventos de texto)
  *   tecla NOMBRE       → enter | escape | tab
  */
@@ -76,6 +77,29 @@ fun main(args: Array<String>) {
                 "rueda" -> {
                     val (x, y, dy) = arg.split(' ').map { it.toFloat() }
                     scene.sendPointerEvent(PointerEventType.Scroll, Offset(x, y), scrollDelta = Offset(0f, dy))
+                    advance(0.4)
+                }
+                "arrastrar" -> {
+                    // arrastrar X1 Y1 X2 Y2 [FOTO]: presiona, mueve en 15 pasos y (opcional) fotografía
+                    // antes de soltar, para ver estados de "presionado" como la lupa de vidrio del slider.
+                    val tokens = arg.split(' ')
+                    val (x1, y1, x2, y2) = tokens.take(4).map { it.toFloat() }
+                    scene.sendPointerEvent(PointerEventType.Move, Offset(x1, y1))
+                    scene.sendPointerEvent(PointerEventType.Press, Offset(x1, y1))
+                    advance(0.2)
+                    for (i in 1..15) {
+                        val t = i / 15f
+                        scene.sendPointerEvent(PointerEventType.Move, Offset(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t))
+                        frame()
+                        Thread.sleep(30)
+                    }
+                    advance(0.3)
+                    tokens.getOrNull(4)?.let { nombre ->
+                        val png = frame().encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("No se pudo codificar PNG")
+                        File(outDir, "$nombre.png").writeBytes(png)
+                        println("  foto: ${File(outDir, "$nombre.png").absolutePath}")
+                    }
+                    scene.sendPointerEvent(PointerEventType.Release, Offset(x2, y2))
                     advance(0.4)
                 }
                 "escribir" -> {

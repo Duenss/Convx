@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -27,6 +28,19 @@ def convx_abierto() -> bool:
         ["tasklist", "/FI", "IMAGENAME eq Convx.exe", "/NH"], capture_output=True, text=True, errors="replace"
     ).stdout
     return "Convx.exe" in salida
+
+
+def _quitar_solo_lectura(funcion, ruta, _error) -> None:
+    # jpackage deja Convx.exe como solo lectura y rmtree no puede borrarlo en Windows.
+    os.chmod(ruta, stat.S_IWRITE)
+    funcion(ruta)
+
+
+def borrar_carpeta(ruta: Path) -> None:
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(ruta, onexc=_quitar_solo_lectura)
+    else:
+        shutil.rmtree(ruta, onerror=_quitar_solo_lectura)
 
 
 def crear_acceso(carpeta_ps: str, exe: Path) -> str:
@@ -61,7 +75,7 @@ def main() -> int:
     if DESTINO.exists():
         for intento in range(5):
             try:
-                shutil.rmtree(DESTINO)
+                borrar_carpeta(DESTINO)
                 break
             except PermissionError:
                 time.sleep(1.5)

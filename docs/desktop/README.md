@@ -14,6 +14,7 @@ biblioteca, reproducción, add-ons). Solo agrega la capa de Windows en `clients/
 - Cerrar la ventana cierra la app. El ícono junto al reloj tiene Reproducir/Pausar, Siguiente,
   Anterior, Mostrar y Salir.
 - Teclas multimedia del teclado (▶‖ ⏭ ⏮ ⏹) funcionan con Convx abierto.
+- Temporizador de sueño: luna del reproductor completo (pausa tras N minutos o al terminar la canción).
 - **Iniciar sesión** (arriba a la derecha) abre una ventana de Edge/Chrome con un perfil propio de
   Convx en el login de Google. Al llegar a YouTube Music se cierra sola. La sesión queda cifrada con
   DPAPI en `%APPDATA%\Convx\session.bin` y se borran las cookies del perfil del navegador.
@@ -67,7 +68,10 @@ Chromium instalado, la app arranca igual pero solo con los clientes que no neces
 
 - `:desktopHost:capturaUi -PdatosLimpios` — dibuja la app real fuera de pantalla y ejecuta el guion
   de `desktopHost/build/capturas/guion.txt` (`esperar N`, `foto NOMBRE`, `clic X Y`, `rueda X Y DY`,
-  `escribir TEXTO`). Guarda PNGs en `build/capturas/`. Corre en silencio.
+  `arrastrar X1 Y1 X2 Y2 [FOTO]`, `escribir TEXTO`, `tecla enter|escape|tab`). Guarda PNGs en
+  `build/capturas/`. Corre en silencio. Coordenadas útiles (1280×820): mini reproductor `600 777`;
+  en el reproductor completo, crossfade `1006 126`, Automix `1058 126`, ecualizador `1110 126`,
+  temporizador `1162 126` y cola `1214 126`.
 - `:desktopHost:diagStream -Pids=ID1,ID2` — prueba clientes de YouTube, firma, `n`, PoToken y el
   resolver completo.
 - `:desktopHost:runSpike01 -Pq="canción"` — prueba mínima de sonido.
@@ -78,9 +82,12 @@ Todo lo de Windows vive en `clients/kmp/desktopHost` y en archivos `desktopMain`
 
 - `core/innertube/src/desktopMain/.../InnertubePlatform.desktop.kt`: motor CIO y gancho del solver ejs.
 - `clients/kmp/gradle/libs.versions.toml`: NewPipeExtractor 0.25.2 → 0.27.1.
-- `feature/catalog/presentation/.../MusicBrowserScreen.kt`: la capa del vidrio ya no incluye al
-  mini reproductor. En Skia el mini reproductor se capturaba a sí mismo y el render se colgaba. En
-  Android se ve igual.
+- `feature/catalog/presentation/.../MusicBrowserScreen.kt` y
+  `feature/playback/presentation/.../PlaybackSleepTimerSheet.kt`: la capa que captura el vidrio ya no
+  contiene a quien la dibuja (mini reproductor y slider del temporizador). En Skia ese elemento se
+  capturaba a sí mismo: el render se colgaba o la app moría por desbordamiento de pila
+  (`0xC00000FD`). En Android se ve igual. Regla para cambios futuros: `layerBackdrop(x)` nunca debe
+  envolver a un componente que use `x` como backdrop.
 - `clients/kmp/settings.gradle.kts`: `include(":desktopHost")` y el resolver de toolchains.
 
 El `.gitignore` de upstream ignora `*.md` y `scripts/`, así que los archivos de `docs/desktop` y
