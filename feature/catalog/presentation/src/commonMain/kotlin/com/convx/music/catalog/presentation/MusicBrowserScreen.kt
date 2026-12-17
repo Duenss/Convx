@@ -91,7 +91,10 @@ fun MusicBrowserScreen(
     }
     LaunchedEffect(catalog) { catalog.loadHome() }
     ProvideIosTheme(colors = darkIosColors(), typography = iosTypography()) {
-        Box(modifier.fillMaxSize().background(ConvxDesignTokens.Colors.Background).layerBackdrop(playerBackdrop)) {
+        Box(modifier.fillMaxSize().background(ConvxDesignTokens.Colors.Background)) {
+        // Convx Desktop: el vidrio del mini reproductor captura solo el catálogo, no a sí mismo.
+        // Con el reproductor dentro de la capa, Skia recursa sin fin (RenderNode dibujándose a sí mismo).
+        Box(Modifier.fillMaxSize().background(ConvxDesignTokens.Colors.Background).layerBackdrop(playerBackdrop)) {
         CatalogSharedTransitionPage(state = state, modifier = Modifier.fillMaxSize()) { pageState ->
             val listState = rememberLazyListState()
             val queue = remember(pageState.sections) {
@@ -258,6 +261,7 @@ fun MusicBrowserScreen(
                 onLoadMore = playlistActions::loadMorePlaylists,
                 onRetry = playlistActions::retryPlaylists,
             )
+        }
         }
         }
 

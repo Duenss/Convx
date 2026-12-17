@@ -733,7 +733,9 @@ internal class DesktopPlaybackController(
         val lengthMs: Long? get() = if (loaded) player.status().length().takeIf { it > 0L } else null
 
         fun applyVolume() {
-            val volume = (gain * playbackSettings.volume.coerceIn(0f, 1f) * 100f).roundToInt()
+            // Modo silencio para verificaciones automáticas (capturador): -Dconvx.silencio=true
+            val muted = System.getProperty("convx.silencio") == "true"
+            val volume = if (muted) 0 else (gain * playbackSettings.volume.coerceIn(0f, 1f) * 100f).roundToInt()
             player.audio().setVolume(volume.coerceIn(0, 100))
         }
 
@@ -785,6 +787,13 @@ internal class DesktopPlaybackController(
         const val CROSSFADE_FRAME_MS = 50L
         const val CROSSFADE_PRELOAD_LEAD_MS = 8_000L
         const val STARTUP_TIMEOUT_MS = 60_000L
-        val MEDIA_OPTIONS = listOf(":no-video", ":network-caching=2000", ":http-reconnect")
+        val MEDIA_OPTIONS = listOf(
+            ":no-video",
+            ":network-caching=2000",
+            ":http-reconnect",
+            // Mismas cabeceras que usa el probe de Convx: las URLs de clientes web las esperan.
+            ":http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            ":http-referrer=https://music.youtube.com/",
+        )
     }
 }

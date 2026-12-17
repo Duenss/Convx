@@ -1,0 +1,6 @@
+yt-dlp/ejs 0.9.0 (2026-12-05) — https://github.com/yt-dlp/ejs/releases/tag/0.9.0
+Licencia: Unlicense (core). yt.solver.lib.min.js empaqueta meriyah (ISC) y astring (MIT).
+SHA-256 verificados contra el release:
+e95781a62ab6b5932ceac708365c9a918f2640ac133855b8aa7242d50d5072a4  yt.solver.core.js
+e6fe4b2737342acc9d89fa5f92d396327f70e4eb440502559dd10698db4eeb92  yt.solver.lib.min.js
+Para actualizar: bajar ambos del último release, verificar el SHA-256 y reemplazar.

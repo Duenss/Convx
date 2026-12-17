@@ -9,15 +9,19 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -46,6 +50,7 @@ import com.convx.music.playback.data.buildPlaybackSettingsDatabase
 import com.convx.music.playback.data.playbackDataModule
 import com.convx.music.playback.presentation.playbackPresentationModule
 import com.music.innertube.innertubeDataModule
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.compose.KoinApplication
@@ -58,19 +63,59 @@ import kotlin.system.exitProcess
 
 fun main() {
     val vlcFactory = createVlcFactory()
+    val servicios = ServiciosEscritorio.crear()
+    val controlador = mutableStateOf<DesktopPlaybackController?>(null)
+    val teclas = TeclasMultimedia { tecla ->
+        val c = controlador.value ?: return@TeclasMultimedia
+        when (tecla) {
+            TeclasMultimedia.Tecla.PLAY_PAUSA -> c.togglePlayPause()
+            TeclasMultimedia.Tecla.SIGUIENTE -> c.requestSkip(forward = true)
+            TeclasMultimedia.Tecla.ANTERIOR -> c.requestSkip(forward = false)
+            TeclasMultimedia.Tecla.DETENER -> c.pause()
+        }
+    }.also { it.iniciar() }
+    servicios.precalentar()
+
     application(exitProcessOnExit = false) {
+        var visible by remember { mutableStateOf(true) }
         val windowState = rememberWindowState(size = DpSize(1280.dp, 820.dp))
-        Window(onCloseRequest = ::exitApplication, title = "Convx", state = windowState) {
-            ConvxDesktopApp(vlcFactory)
+        val icono = painterResource("convx-icono.png")
+        Tray(
+            icon = icono,
+            tooltip = "Convx",
+            onAction = { visible = true },
+            menu = {
+                Item("Reproducir / Pausar", onClick = { controlador.value?.togglePlayPause() })
+                Item("Siguiente", onClick = { controlador.value?.requestSkip(forward = true) })
+                Item("Anterior", onClick = { controlador.value?.requestSkip(forward = false) })
+                Separator()
+                Item("Mostrar Convx", onClick = { visible = true })
+                Item("Salir", onClick = ::exitApplication)
+            },
+        )
+        Window(
+            onCloseRequest = ::exitApplication,
+            visible = visible,
+            title = "Convx",
+            icon = icono,
+            state = windowState,
+        ) {
+            ConvxDesktopApp(vlcFactory, servicios, controlador)
         }
     }
+    teclas.close()
+    servicios.close()
     vlcFactory.release()
     exitProcess(0)
 }
 
 /** Equivalente de escritorio de `MainActivity` (androidHost): mismas bases, mismos módulos Koin y misma UI compartida. */
 @Composable
-private fun ConvxDesktopApp(vlcFactory: MediaPlayerFactory) {
+internal fun ConvxDesktopApp(
+    vlcFactory: MediaPlayerFactory,
+    servicios: ServiciosEscritorio,
+    controlador: MutableState<DesktopPlaybackController?> = remember { mutableStateOf(null) },
+) {
     val moduleEnvironment = remember { ModuleEnvironment(DesktopModuleStore()) }
     val libraryDatabase = remember {
         buildMusicLibraryDatabase(
@@ -93,7 +138,7 @@ private fun ConvxDesktopApp(vlcFactory: MediaPlayerFactory) {
             playbackStorageModule,
             playbackPresentation,
             sessionStorageModule,
-            innertubeDataModule { ModuleAudioStreamResolver(moduleEnvironment.repository, it) },
+            innertubeDataModule(servicios.proveedorPoToken) { ModuleAudioStreamResolver(moduleEnvironment.repository, it) },
             libraryCoreModule,
             musicAccountPresentationModule,
             catalogPresentationModule,
@@ -116,19 +161,44 @@ private fun ConvxDesktopApp(vlcFactory: MediaPlayerFactory) {
         val account by accountHolder.state.collectAsState()
         var showModules by remember { mutableStateOf(false) }
         var signInNotice by remember { mutableStateOf<String?>(null) }
+        var signingIn by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
 
         LaunchedEffect(account.account) {
             if (account.account !is MusicAccountState.SignedOut) signInNotice = null
         }
 
         DisposableEffect(playbackController, accountHolder) {
+            controlador.value = playbackController
             onDispose {
+                controlador.value = null
                 // Cierre ordenado: guarda la cola y la posición antes de salir (máx. 3 s).
                 runBlocking { withTimeoutOrNull(3_000) { playbackController.shutdown() } }
                 moduleEnvironment.close()
                 accountHolder.close()
                 libraryDatabase.close()
                 playbackSettingsDatabase.close()
+            }
+        }
+
+        val iniciarSesion: () -> Unit = iniciar@{
+            val inicio = servicios.inicioSesion
+            if (inicio == null) {
+                signInNotice = "Para iniciar sesión hace falta Edge, Chrome o Brave instalado."
+                return@iniciar
+            }
+            if (signingIn) return@iniciar
+            signingIn = true
+            signInNotice = "Inicia sesión con Google en la ventana que se abrió. Al llegar a YouTube Music se cierra sola."
+            scope.launch {
+                val sesion = runCatching { inicio.iniciar() }.getOrNull()
+                signingIn = false
+                if (sesion == null) {
+                    signInNotice = "No se completó el inicio de sesión (ventana cerrada o tiempo agotado)."
+                } else {
+                    signInNotice = null
+                    accountHolder.completeWebSignIn(sesion.cookie, sesion.visitorData, sesion.dataSyncId)
+                }
             }
         }
 
@@ -139,6 +209,7 @@ private fun ConvxDesktopApp(vlcFactory: MediaPlayerFactory) {
         }
         val accountActionLabel = when (account.account) {
             MusicAccountState.SignedOut -> when {
+                signingIn -> "Esperando a Google…"
                 account.isRestoring -> "Revisando…"
                 account.isWorking -> "Iniciando sesión…"
                 else -> "Iniciar sesión"
@@ -150,12 +221,11 @@ private fun ConvxDesktopApp(vlcFactory: MediaPlayerFactory) {
             onModulesAction = { showModules = !showModules },
             accountSubtitle = accountSubtitle,
             accountActionLabel = accountActionLabel,
-            accountActionEnabled = !account.isRestoring && !account.isWorking,
+            accountActionEnabled = !account.isRestoring && !account.isWorking && !signingIn,
             statusMessages = listOfNotNull(account.message, signInNotice),
             onAccountAction = {
                 when (account.account) {
-                    MusicAccountState.SignedOut ->
-                        signInNotice = "El inicio de sesión con Google llega en la Fase 4 (ventana segura embebida)."
+                    MusicAccountState.SignedOut -> iniciarSesion()
                     is MusicAccountState.ChoosingChannel -> accountHolder.cancelSignIn()
                     is MusicAccountState.SignedIn -> accountHolder.signOut()
                 }
@@ -175,9 +245,7 @@ private fun ConvxDesktopApp(vlcFactory: MediaPlayerFactory) {
                     equalizerAvailable = true,
                     modifier = contentModifier,
                     isSignedIn = account.account is MusicAccountState.SignedIn,
-                    onSignInRequested = {
-                        signInNotice = "El inicio de sesión con Google llega en la Fase 4 (ventana segura embebida)."
-                    },
+                    onSignInRequested = iniciarSesion,
                 )
             }
         }
